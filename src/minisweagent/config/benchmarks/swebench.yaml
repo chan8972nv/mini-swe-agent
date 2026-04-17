@@ -78,8 +78,9 @@ agent:
     Follow these steps IN ORDER, with SEPARATE commands:
 
     Step 1: Create the patch file
-    Run `git diff -- path/to/file1 path/to/file2 > patch.txt` listing only the source files you modified.
-    Do NOT commit your changes.
+    Run `/root/mini-swe-agent-scripts/get_patch.sh /root/model.patch` to generate the patch.
+    This script automatically handles language-specific gitignore rules (filtering out build artifacts)
+    and generates a clean patch. Do NOT commit your changes.
 
     <IMPORTANT>
     The patch must only contain changes to the specific source files you modified to fix the issue.
@@ -92,20 +93,20 @@ agent:
     </IMPORTANT>
 
     Step 2: Verify your patch
-    Inspect patch.txt to confirm it only contains your intended changes and headers show `--- a/` and `+++ b/` paths.
+    Inspect /root/model.patch to confirm it only contains your intended changes and headers show `--- a/` and `+++ b/` paths.
 
     Step 3: Submit (EXACT command required)
     You MUST use this EXACT command to submit:
 
     ```bash
-    echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt
+    echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat /root/model.patch
     ```
 
     If the command fails (nonzero exit status), it will not submit.
 
     <CRITICAL>
     - Creating/viewing the patch and submitting it MUST be separate commands (not combined with &&).
-    - If you modify patch.txt after verifying, you SHOULD verify again before submitting.
+    - If you modify /root/model.patch after verifying, you SHOULD verify again before submitting.
     - You CANNOT continue working (reading, editing, testing) in any way on this task after submitting.
     </CRITICAL>
     </instructions>

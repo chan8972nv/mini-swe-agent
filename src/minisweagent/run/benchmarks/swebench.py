@@ -16,7 +16,7 @@ import typer
 from jinja2 import StrictUndefined, Template
 from rich.live import Live
 
-from minisweagent import Environment
+from minisweagent import Environment, package_dir
 from minisweagent.agents.default import DefaultAgent
 from minisweagent.config import builtin_config_dir, get_config_from_spec
 from minisweagent.environments import get_environment
@@ -89,6 +89,31 @@ def get_swebench_docker_image_name(instance: dict) -> str:
     return image_name
 
 
+def _copy_scripts_to_environment(env: Environment, env_class: str) -> None:
+    """Copy gitignore/patch scripts into the container environment."""
+    scripts_dir = package_dir / "scripts"
+    if not scripts_dir.exists():
+        return
+    if env_class == "docker":
+        import subprocess as _subprocess
+        container_id = getattr(env, "container_id", None)
+        if container_id:
+            _subprocess.run(
+                [env.config.executable, "cp", str(scripts_dir), f"{container_id}:/root/mini-swe-agent-scripts"],
+                check=True, capture_output=True,
+            )
+    elif env_class == "singularity":
+        import shutil
+        sandbox_dir = getattr(env, "sandbox_dir", None)
+        if sandbox_dir:
+            dest = sandbox_dir / "root" / "mini-swe-agent-scripts"
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(scripts_dir, dest)
+    # Make scripts executable
+    env.execute({"command": "chmod -R +x /root/mini-swe-agent-scripts"})
+
+
 def get_sb_environment(config: dict, instance: dict) -> Environment:
     env_config = config.setdefault("environment", {})
     env_config["environment_class"] = env_config.get("environment_class", "docker")
@@ -97,7 +122,12 @@ def get_sb_environment(config: dict, instance: dict) -> Environment:
         env_config["image"] = image_name
     elif env_config["environment_class"] == "singularity":
         env_config["image"] = "docker://" + image_name
+    # Set INSTANCE_LANGUAGE from instance extra fields
+    instance_language = instance.get("language", "unknown")
+    env_config.setdefault("env", {})["INSTANCE_LANGUAGE"] = instance_language
     env = get_environment(env_config)
+    # Copy gitignore/patch scripts into the container
+    _copy_scripts_to_environment(env, env_config["environment_class"])
     if startup_command := config.get("run", {}).get("env_startup_command"):
         startup_command = Template(startup_command, undefined=StrictUndefined).render(**instance)
         out = env.execute(startup_command)

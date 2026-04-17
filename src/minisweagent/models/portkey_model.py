@@ -99,12 +99,15 @@ class PortkeyModel:
         cost_output = self._calculate_cost(response)
         GLOBAL_MODEL_STATS.add(cost_output["cost"])
         message = response.choices[0].message.model_dump()
-        message["extra"] = {
+        extra = {
             "actions": self._parse_actions(response),
             "response": response.model_dump(),
             **cost_output,
             "timestamp": time.time(),
         }
+        if hasattr(response.choices[0].message, "reasoning_content") and response.choices[0].message.reasoning_content:
+            extra["reasoning_content"] = response.choices[0].message.reasoning_content
+        message["extra"] = extra
         return message
 
     def _parse_actions(self, response) -> list[dict]:
