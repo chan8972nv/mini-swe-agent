@@ -23,6 +23,37 @@ from minisweagent.models.utils.retry import retry
 
 logger = logging.getLogger("litellm_model")
 
+# Interleaved reasoning replay (port of chan8972nv/mini-swe-agent@ns-swe-bech 5843241, the
+# variables nemo-skills' swebench.py exports). With a reasoning parser, vLLM / sglang return
+# the chain of thought separately from `content`; unless it is sent back on later turns the
+# model loses its own earlier reasoning between tool calls. With MSWEA_INTERLEAVED_REASONING=1
+# each assistant message keeps its reasoning under OPENHANDS_REASONING_REPLAY_FIELD (the key
+# the SERVER reads for historical reasoning: `reasoning` for vLLM >= 0.26, `reasoning_content`
+# for sglang), which is re-sent with the history and also lands in the trajectory.
+# Off (default): upstream behaviour.
+
+
+def _interleaved_reasoning_enabled() -> bool:
+    value = os.environ.get("MSWEA_INTERLEAVED_REASONING", os.environ.get("OPENHANDS_INTERLEAVED_REASONING", "0"))
+    return value.lower() in ("1", "true", "yes", "on")
+
+
+def _reasoning_replay_field() -> str:
+    return os.environ.get("OPENHANDS_REASONING_REPLAY_FIELD") or "reasoning"
+
+
+def _extract_reasoning(assistant_msg) -> str | None:
+    """Reasoning text of a litellm response message. litellm normalizes a vLLM
+    `reasoning` / `reasoning_content` field onto `reasoning_content`; some versions keep the
+    raw value in `provider_specific_fields` or as `reasoning`."""
+    reasoning = getattr(assistant_msg, "reasoning_content", None)
+    if not isinstance(reasoning, str) or not reasoning:
+        psf = getattr(assistant_msg, "provider_specific_fields", None) or {}
+        reasoning = (psf.get("reasoning_content") or psf.get("reasoning")) if isinstance(psf, dict) else None
+    if not isinstance(reasoning, str) or not reasoning:
+        reasoning = getattr(assistant_msg, "reasoning", None)
+    return reasoning if isinstance(reasoning, str) and reasoning else None
+
 
 class LitellmModelConfig(BaseModel):
     model_name: str
@@ -109,6 +140,13 @@ class LitellmModel:
                 e.messages[0]["extra"]["response"] = repr(response)
             raise
         message = response.choices[0].message.model_dump()
+        if _interleaved_reasoning_enabled():
+            # Keep exactly one reasoning key, the one the server reads back (see module header).
+            reasoning = _extract_reasoning(response.choices[0].message)
+            for key in ("reasoning_content", "reasoning"):
+                message.pop(key, None)
+            if reasoning:
+                message[_reasoning_replay_field()] = reasoning
         message["extra"] = {
             "actions": actions,
             "response": response.model_dump(),
