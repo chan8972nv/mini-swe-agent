@@ -62,8 +62,24 @@ def test_replay_reads_provider_specific_fields(monkeypatch):
     assert stored["reasoning"] == "from psf"
 
 
-def test_disabled_keeps_upstream_message(monkeypatch):
+def test_enabled_by_default(monkeypatch):
+    for k in ("MSWEA_INTERLEAVED_REASONING", "OPENHANDS_INTERLEAVED_REASONING", "OPENHANDS_REASONING_REPLAY_FIELD"):
+        monkeypatch.delenv(k, raising=False)
+    stored, sent = _two_turns(monkeypatch, {}, _response(reasoning_content="cot"))
+    assert stored["reasoning"] == "cot" and "reasoning_content" not in stored
+    assert sent["reasoning"] == "cot"
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"MSWEA_INTERLEAVED_REASONING": "0"},
+        {"MSWEA_INTERLEAVED_REASONING": "false"},
+        {"OPENHANDS_INTERLEAVED_REASONING": "0"},
+    ],
+)
+def test_disabled_keeps_upstream_message(monkeypatch, env):
     monkeypatch.delenv("MSWEA_INTERLEAVED_REASONING", raising=False)
     monkeypatch.delenv("OPENHANDS_INTERLEAVED_REASONING", raising=False)
-    stored, _ = _two_turns(monkeypatch, {}, _response(reasoning_content="cot"))
+    stored, _ = _two_turns(monkeypatch, env, _response(reasoning_content="cot"))
     assert stored["reasoning_content"] == "cot" and "reasoning" not in stored

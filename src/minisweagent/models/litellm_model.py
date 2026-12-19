@@ -26,16 +26,17 @@ logger = logging.getLogger("litellm_model")
 # Interleaved reasoning replay (port of chan8972nv/mini-swe-agent@ns-swe-bech 5843241, the
 # variables nemo-skills' swebench.py exports). With a reasoning parser, vLLM / sglang return
 # the chain of thought separately from `content`; unless it is sent back on later turns the
-# model loses its own earlier reasoning between tool calls. With MSWEA_INTERLEAVED_REASONING=1
-# each assistant message keeps its reasoning under OPENHANDS_REASONING_REPLAY_FIELD (the key
+# model loses its own earlier reasoning between tool calls. By default (MSWEA_INTERLEAVED_REASONING
+# unset or 1) each assistant message keeps its reasoning under OPENHANDS_REASONING_REPLAY_FIELD (the key
 # the SERVER reads for historical reasoning: `reasoning` for vLLM >= 0.26, `reasoning_content`
 # for sglang), which is re-sent with the history and also lands in the trajectory.
-# Off (default): upstream behaviour.
+# MSWEA_INTERLEAVED_REASONING=0 (or OPENHANDS_INTERLEAVED_REASONING=0) restores upstream behaviour.
 
 
 def _interleaved_reasoning_enabled() -> bool:
-    value = os.environ.get("MSWEA_INTERLEAVED_REASONING", os.environ.get("OPENHANDS_INTERLEAVED_REASONING", "0"))
-    return value.lower() in ("1", "true", "yes", "on")
+    """On unless explicitly disabled with 0/false/no/off."""
+    value = os.environ.get("MSWEA_INTERLEAVED_REASONING", os.environ.get("OPENHANDS_INTERLEAVED_REASONING", "1"))
+    return value.strip().lower() not in ("0", "false", "no", "off")
 
 
 def _reasoning_replay_field() -> str:
