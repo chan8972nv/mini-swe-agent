@@ -29,7 +29,7 @@ def _two_turns(monkeypatch, env, first):
         monkeypatch.setenv(k, v)
     with (
         patch("minisweagent.models.litellm_model.litellm.completion") as completion,
-        patch("minisweagent.models.litellm_model.litellm.cost_calculator.completion_cost", return_value=0.001),
+        patch("minisweagent.models.litellm_model.litellm.completion_cost", return_value=0.001),
     ):
         completion.return_value = first
         model = LitellmModel(model_name="hosted_vllm/m", cost_tracking="ignore_errors")
